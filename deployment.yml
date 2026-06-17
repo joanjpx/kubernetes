@@ -1,0 +1,64 @@
+# Deployment - las instancias de tu app
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mi-app
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: mi-app
+  template:
+    metadata:
+      labels:
+        app: mi-app
+    spec:
+      containers:
+        - name: nginx
+          image: nginx
+          ports:
+            - containerPort: 80
+
+---
+# Service - para acceder a la app
+# CAMBIO: tipo ClusterIP en vez de NodePort
+# Con Ingress no necesitamos exponer el servicio directamente,
+# el Ingress es el que recibe el tráfico externo y lo redirige aquí
+apiVersion: v1
+kind: Service
+metadata:
+  name: mi-app
+spec:
+  selector:
+    app: mi-app
+  ports:
+    - port: 80
+      targetPort: 80
+  type: ClusterIP # CAMBIO: antes era NodePort
+
+---
+# NUEVO: Ingress - enrutamiento HTTP externo
+# Es el punto de entrada único a tu clúster desde fuera
+# Necesita que el Ingress Controller esté instalado previamente:
+# kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mi-app
+  annotations:
+    # NUEVO: le decimos que use nginx como controlador
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  # NUEVO: clase de ingress, debe coincidir con el controller instalado
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          # NUEVO: cualquier petición a / la manda al service mi-app
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mi-app
+                port:
+                  number: 80
